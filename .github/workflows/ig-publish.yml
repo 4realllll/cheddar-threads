@@ -1,48 +1,71 @@
 name: Instagram — публикация
 
+# Расписание GitHub срабатывает ненадёжно (бывает раз в несколько часов), поэтому:
+# после push в очередь запуск сам ждёт ближайшего publish_at и публикует вовремя.
+# Ждать одному запуску можно ~5 ч 45 мин; если до публикации дальше — он запускает
+# себя заново (workflow_dispatch) и передаёт ожидание следующему. Cron — запасной вариант.
+
 on:
-  schedule:
-    - cron: "*/15 * * * *"  # каждые 15 минут: публикует то, у чего наступил publish_at
   push:
     branches: [main]
     paths: ["instagram/queue/**"]
   workflow_dispatch:
+  schedule:
+    - cron: "*/30 * * * *"
 
 permissions:
   contents: write
   issues: write
+  actions: write
 
 concurrency:
-  group: instagram
+  group: instagram-publish
   cancel-in-progress: false
 
 jobs:
   publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Опубликовать
-        id: pub
+      - name: Ждать и публиковать
         env:
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
-        run: python3 instagram/scripts/ig_publish.py
-        continue-on-error: true
-      - name: Сохранить
-        if: always()
+          GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name "cheddar-bot"
           git config user.email "cheddar-bot@users.noreply.github.com"
-          git add -A instagram
-          git diff --cached --quiet && exit 0
-          git commit -m "Instagram: публикация"
-          for i in 1 2 3; do git pull --rebase && git push && exit 0; sleep 10; done
-          exit 1
+          end=$(( $(date +%s) + 20700 ))
+          rc=0
+          save() {
+            git add -A instagram
+            git diff --cached --quiet && return 0
+            git commit -q -m "Instagram: публикация"
+            for i in 1 2 3 4 5; do git pull -q --rebase && git push -q && return 0; sleep 15; done
+            return 1
+          }
+          while :; do
+            git pull -q --rebase || true
+            python3 instagram/scripts/ig_publish.py || rc=1
+            save || rc=1
+            next=$(python3 instagram/scripts/ig_next.py)
+            echo "До следующей публикации: ${next} с"
+            [ "$next" -lt 0 ] && break
+            [ "$next" -lt 90 ] && next=90   # уже пора, но не вышло (ссылка ещё не готова) — повтор
+            if [ $(( $(date +%s) + next )) -gt "$end" ]; then
+              echo "Дальше лимита одного запуска — передаю ожидание новому запуску."
+              gh workflow run ig-publish.yml --ref main -R "$GITHUB_REPOSITORY" || rc=1
+              break
+            fi
+            sleep "$next"
+          done
+          echo "rc=$rc" >> "$GITHUB_ENV"
       - name: Сообщить об ошибке
-        if: steps.pub.outcome == 'failure'
+        if: env.rc == '1'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

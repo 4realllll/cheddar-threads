@@ -1,8 +1,12 @@
 name: Instagram — комментарии
 
+# Расписание GitHub ненадёжно, поэтому запуск крутится сам: проверяет комментарии
+# каждые 15 минут с 8:00 до 23:00 МСК, а через ~5 ч 45 мин передаёт работу новому
+# запуску (workflow_dispatch). Cron и push в outbox лишь будят цепочку, если она прервалась.
+
 on:
   schedule:
-    - cron: "41 5-20 * * *"  # каждый час 08:41–23:41 МСК
+    - cron: "17 5-20 * * *"
   push:
     branches: [main]
     paths: ["instagram/replies/outbox/**"]
@@ -10,31 +14,45 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
-  group: instagram
+  group: instagram-comments
   cancel-in-progress: false
 
 jobs:
   comments:
     runs-on: ubuntu-latest
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Ответы, «Сыр», входящие
+      - name: Ответы, «Сыр», входящие (каждые 15 минут)
         env:
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
-        run: python3 instagram/scripts/ig_comments.py
-      - name: Сохранить
-        if: always()
+          GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name "cheddar-bot"
           git config user.email "cheddar-bot@users.noreply.github.com"
-          git add -A instagram
-          git diff --cached --quiet && exit 0
-          git commit -m "Instagram: комментарии"
-          for i in 1 2 3; do git pull --rebase && git push && exit 0; sleep 10; done
-          exit 1
+          end=$(( $(date +%s) + 20700 ))
+          rc=0
+          while :; do
+            git pull -q --rebase || true
+            python3 instagram/scripts/ig_comments.py || rc=1
+            git add -A instagram
+            if ! git diff --cached --quiet; then
+              git commit -q -m "Instagram: комментарии"
+              for i in 1 2 3 4 5; do git pull -q --rebase && git push -q && break; sleep 15; done
+            fi
+            hour=$(TZ=Europe/Moscow date +%H)
+            [ "$hour" -ge 23 ] || [ "$hour" -lt 8 ] && break
+            if [ $(( $(date +%s) + 900 )) -gt "$end" ]; then
+              gh workflow run ig-comments.yml --ref main -R "$GITHUB_REPOSITORY" || rc=1
+              break
+            fi
+            sleep 900
+          done
+          exit $rc

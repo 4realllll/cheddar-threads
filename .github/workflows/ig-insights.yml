@@ -2,7 +2,7 @@ name: Instagram — статистика
 
 on:
   schedule:
-    - cron: "3 3 * * *"  # 06:03 МСК
+    - cron: "3 3,9,15 * * *"  # 06:03, 12:03, 18:03 МСК — повторы на случай, если GitHub пропустит запуск
   workflow_dispatch:
 
 permissions:
