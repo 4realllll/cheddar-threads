@@ -49,7 +49,13 @@ def call(method: str, path: str, params: dict | None = None, json_body: dict | N
 
 def me() -> dict:
     """{'user_id': ..., 'username': ...}. user_id — id профессионального аккаунта."""
-    d = call("GET", "/me", {"fields": "user_id,username,followers_count,media_count"})
+    try:
+        d = call("GET", "/me", {"fields": "user_id,username,followers_count,media_count"})
+    except ApiError as e:
+        if '"code":190' in str(e) or "OAuth" in str(e):
+            write_status("not_configured: Meta не принимает IG_TOKEN (неверный или истёкший токен) — "
+                         "сгенерировать новый по instagram/docs/setup-meta.md и обновить секрет")
+        raise
     d["user_id"] = os.environ.get("IG_USER_ID", "").strip() or d.get("user_id") or d.get("id")
     return d
 
