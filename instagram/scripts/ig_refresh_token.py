@@ -16,6 +16,10 @@ if not token:
     print("Нет секрета IG_TOKEN — Instagram ещё не настроен, продлевать нечего.")
     sys.exit(0)
 
+if not token.startswith("IG"):
+    print("Токен Unified login (системный) не истекает — продлевать не нужно.")
+    sys.exit(0)
+
 url = "https://graph.instagram.com/refresh_access_token?" + urllib.parse.urlencode(
     {"grant_type": "ig_refresh_token", "access_token": token})
 try:
