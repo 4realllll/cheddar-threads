@@ -1,41 +1,37 @@
-# Настройка Instagram для автопилота (делает Никита, ~15 минут)
+# Настройка Instagram для автопилота (делает Никита)
 
-Пока этого нет, всё работает вхолостую: задачи Claude видят в `instagram/stats/status.md` строку `not_configured` и ничего не публикуют, письма об ошибках не приходят.
+Пока этого нет, всё работает вхолостую: задачи Claude видят в `instagram/stats/status.md` строку `not_configured` и ничего не публикуют.
 
-Интерфейс Meta периодически меняется, названия кнопок могут немного отличаться.
+С конца октября 2026 года Meta даёт новым приложениям только **«API setup with Unified login»** (старого «with Instagram login» больше нет). Код поддерживает оба варианта и сам определяет вид токена.
 
-## 1. Приложение Meta
-1. Зайдите на developers.facebook.com → **My Apps** → **Create app**.
-2. Сценарий (use case): **Manage messaging & content on Instagram** (или «Instagram API»). Если спросит тип — **Business**. Название любое, например `cheddar-autopilot`.
-3. В приложении откройте **Instagram → API setup with Instagram login** (Настройка API со входом через Instagram).
+## 1. Приложение и конфигурация (Unified login)
+1. developers.facebook.com → **My Apps** → приложение (оно должно быть привязано к бизнес-портфолио).
+2. **Use cases → Manage messaging & content on Instagram → Customize → API setup with Unified login**.
+3. **Create new configuration** (или изменить существующую):
+   - срок действия токена: **Never**;
+   - ассеты: аккаунт **@cheddar_check**;
+   - разрешения — ВСЕ пять:
+     - `instagram_basic` — профиль и список публикаций;
+     - `instagram_content_publish` — публикация рилсов и каруселей;
+     - `instagram_manage_insights` — статистика;
+     - `instagram_manage_comments` — чтение комментариев и ответы;
+     - `instagram_manage_messages` — PDF в личку по слову «Сыр».
+4. Сгенерировать токен для этой конфигурации и скопировать его целиком (кнопкой копирования).
 
-## 2. Токен
-1. В блоке **Generate access tokens** нажмите **Add account** и войдите в @cheddar_check.
-2. Разрешите всё, что попросит. Нужны: публикация контента, статистика, комментарии, сообщения (`instagram_business_basic`, `instagram_business_content_publish`, `instagram_business_manage_insights`, `instagram_business_manage_comments`, `instagram_business_manage_messages`).
-3. Нажмите **Generate token** напротив аккаунта и скопируйте токен. Он сразу долгий, на 60 дней. Продлевать его будет GitHub сам, 1-го и 15-го числа.
-4. Рядом с аккаунтом указан числовой ID. Он пригодится, но не обязателен.
+Если Meta попросит сделать аккаунт тестировщиком: добавить @cheddar_check как Instagram Tester и принять приглашение в Instagram (Настройки → Приложения и сайты → Приглашения тестировщика).
 
-Если Meta попросит сделать аккаунт тестировщиком: **App roles → Roles → Add people → Instagram Tester → cheddar_check**. Затем в Instagram примите приглашение: Настройки → Приложения и сайты → Приглашения тестировщика.
+## 2. Доступ к сообщениям (для «Сыр»)
+Instagram: **Настройки → Сообщения и ответы на истории → Управление сообщениями → Подключённые инструменты → Разрешить доступ к сообщениям**.
 
-Приложение может оставаться в режиме разработки (Development): мы публикуем только в свой аккаунт.
+## 3. Секреты GitHub
+`cheddar-threads` → **Settings → Secrets and variables → Actions**:
+- `IG_TOKEN` — токен из шага 1 (при замене — карандаш у секрета → Update);
+- `IG_USER_ID` — необязательно, скрипт находит аккаунт сам.
 
-## 3. Разрешить доступ к сообщениям (для PDF по слову «Сыр»)
-В приложении Instagram: **Настройки → Сообщения и ответы на истории → Управление сообщениями → Подключённые инструменты → Разрешить доступ к сообщениям** — включить.
+Токен Unified login не истекает, продлевать не нужно (`ig-refresh-token.yml` его пропускает).
 
-## 4. Секреты в GitHub
-Репозиторий `4realllll/cheddar-threads` → **Settings → Secrets and variables → Actions → New repository secret**:
-- `IG_TOKEN` — токен из шага 2 (обязательно);
-- `IG_USER_ID` — числовой ID из шага 2 (необязательно, скрипт узнает его сам).
+## 4. GitHub Pages
+**Settings → Pages → Deploy from a branch → main, / (root)** — уже включено.
 
-`GH_PAT` уже используется для Threads. Если он есть и у него право *Secrets: read and write* на этот репозиторий, продление токена Instagram тоже будет обновлять секрет само.
-
-## 5. GitHub Pages (рекомендуется)
-**Settings → Pages → Source: Deploy from a branch → Branch: main, папка / (root) → Save.**
-Через Pages Instagram надёжнее скачивает видео. Без Pages скрипт попробует raw.githubusercontent.com, это тоже может сработать.
-
-## 6. Проверка
-1. **Actions → «Instagram — статистика» → Run workflow.** Через минуту в `instagram/stats/latest.md` появятся ваши ролики с цифрами, а в `instagram/stats/status.md` — `ok`.
-2. С другого аккаунта напишите «Сыр» под любой публикацией → **Actions → «Instagram — комментарии» → Run workflow** (или подождите до следующего часа). Под комментарием появится «Отправил!», в личке — PDF.
-3. Первую публикацию задача «Instagram Чеддер: контент» сделает сама: в очередь в 12:00, выход в 21:00.
-
-Если что-то упало, GitHub пришлёт письмо, а в Issues появится «Instagram: ошибка публикации».
+## 5. Проверка
+**Actions → «Instagram — статистика» → Run workflow.** В `instagram/stats/latest.md` должны появиться цифры охвата и просмотров. Пустые цифры = нет `instagram_manage_insights`; ошибка «(#10) Application does not have permission» = в конфигурации не хватает какого-то разрешения.
