@@ -1,0 +1,51 @@
+name: Instagram — публикация
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"  # каждые 15 минут: публикует то, у чего наступил publish_at
+  push:
+    branches: [main]
+    paths: ["instagram/queue/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: instagram
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Опубликовать
+        id: pub
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+        run: python3 instagram/scripts/ig_publish.py
+        continue-on-error: true
+      - name: Сохранить
+        if: always()
+        run: |
+          git config user.name "cheddar-bot"
+          git config user.email "cheddar-bot@users.noreply.github.com"
+          git add -A instagram
+          git diff --cached --quiet && exit 0
+          git commit -m "Instagram: публикация"
+          for i in 1 2 3; do git pull --rebase && git push && exit 0; sleep 10; done
+          exit 1
+      - name: Сообщить об ошибке
+        if: steps.pub.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create --title "Instagram: ошибка публикации $(date -u +%F)" \
+            --body "Запуск: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}. Подробности — в instagram/queue или instagram/failed (поле last_error)." || true
+          exit 1

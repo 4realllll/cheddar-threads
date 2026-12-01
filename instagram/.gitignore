@@ -1,0 +1,6 @@
+__pycache__/
+toolkit/*.png
+toolkit/*.mp4
+toolkit/*.wav
+toolkit/post*/
+work/
