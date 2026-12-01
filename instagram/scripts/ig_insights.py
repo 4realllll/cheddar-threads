@@ -46,6 +46,11 @@ def main() -> int:
         return 0
     acc = me()
     uid = acc["user_id"]
+    try:
+        perms = call("GET", "/me/permissions").get("data", [])
+        print("Разрешения токена:", ", ".join(f"{p.get('permission')}={p.get('status')}" for p in perms) or "—")
+    except ApiError as e:
+        print("Разрешения токена узнать не удалось:", str(e)[:300])
     STATS.mkdir(parents=True, exist_ok=True)
     today = datetime.now(MSK).date().isoformat()
 
