@@ -17,6 +17,8 @@ import urllib.request
 from pathlib import Path
 
 API = "https://graph.threads.net/v1.0"
+from publish_once import Held, keys, reserve
+
 ROOT = Path(__file__).resolve().parent.parent
 QUEUE = ROOT / "posts" / "queue"
 PUBLISHED = ROOT / "posts" / "published"
@@ -64,7 +66,7 @@ def wait_ready(container: str, token: str) -> None:
     raise RuntimeError("контейнер не успел обработаться")
 
 
-def publish(text: str, token: str, image_url: str | None) -> str:
+def publish(text: str, token: str, image_url: str | None, refs) -> str:
     params = {"text": text, "access_token": token}
     if image_url:
         params.update(media_type="IMAGE", image_url=image_url)
@@ -73,6 +75,7 @@ def publish(text: str, token: str, image_url: str | None) -> str:
     container = call("POST", "/me/threads", params)["id"]
     time.sleep(5)
     wait_ready(container, token)
+    reserve(refs)
     return call("POST", "/me/threads_publish", {
         "creation_id": container, "access_token": token,
     })["id"]
@@ -92,6 +95,8 @@ def main() -> int:
     me = call("GET", "/me", {"fields": "id,username", "access_token": token})
     print(f"Аккаунт: @{me.get('username')}")
 
+    if me.get("username", "").casefold() != "cheddar_check":
+        return 1
     PUBLISHED.mkdir(parents=True, exist_ok=True)
     failed = False
     for f in files:
@@ -114,7 +119,17 @@ def main() -> int:
                       "(репозиторий приватный?) — публикую без неё")
 
         try:
-            post_id = publish(text, token, image_url)
+            refs = keys("threads", f, text, PUBLISHED)
+            post_id = publish(text, token, image_url, refs)
+        except Held as e:
+            print(f"{f.name}: {e}")
+            held = ROOT / "posts" / "held"
+            held.mkdir(exist_ok=True)
+            for src in (f, png):
+                if src.exists() and not (held / src.name).exists():
+                    src.rename(held / src.name)
+            failed = True
+            continue
         except RuntimeError as e:
             print(f"{f.name}: ошибка публикации: {e}")
             failed = True

@@ -30,6 +30,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ig_api import IG, PAGES, REPO, ApiError, call, me, require_token, write_status  # noqa: E402
 
+sys.path.insert(0, str(IG.parent / "scripts"))
+from publish_once import Held, keys, reserve
+
 QUEUE, PUBLISHED = IG / "queue", IG / "published"
 SKIPPED, FAILED = IG / "skipped", IG / "failed"
 MSK = timezone(timedelta(hours=3))
@@ -71,7 +74,7 @@ def wait_container(cid: str, minutes: int = 10) -> None:
     raise ApiError(f"контейнер {cid} не обработался за {minutes} мин")
 
 
-def publish_item(uid: str, item: dict) -> str:
+def publish_item(uid: str, item: dict, refs) -> str:
     caption = item.get("caption", "").strip()
     if len(caption) > 2200:
         raise ApiError(f"подпись {len(caption)} символов, лимит 2200")
@@ -97,6 +100,7 @@ def publish_item(uid: str, item: dict) -> str:
         wait_container(cid, 5)
     else:
         raise ApiError(f"неизвестный type: {item.get('type')}")
+    reserve(refs)
     return call("POST", f"/{uid}/media_publish", {"creation_id": cid})["id"]
 
 
@@ -127,6 +131,8 @@ def main() -> int:
         return 0
 
     acc = me()
+    if acc.get("username", "").casefold() != "cheddar_check":
+        return 1
     uid = acc["user_id"]
     print(f"Аккаунт: @{acc.get('username')} ({uid})")
     try:
@@ -143,7 +149,14 @@ def main() -> int:
             print(f"{f.name}: {item['result']}")
             continue
         try:
-            mid = publish_item(uid, item)
+            refs = keys("instagram", f, item, PUBLISHED)
+            mid = publish_item(uid, item, refs)
+        except Held as e:
+            item["result"] = str(e)
+            print(f"{f.name}: {e}")
+            move(f, IG / "held", item)
+            failed = True
+            continue
         except (ApiError, KeyError) as e:
             if "недоступен по публичной ссылке" in str(e):
                 print(f"{f.name}: {e} — попробую в следующий запуск")
