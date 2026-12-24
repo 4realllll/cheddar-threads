@@ -75,10 +75,20 @@ def wait_container(cid: str, minutes: int = 10) -> None:
     raise ApiError(f"контейнер {cid} не обработался за {minutes} мин")
 
 
+def music_plan(item: dict) -> tuple[str, tuple[str, ...], tuple[str, ...]]:
+    caption = str(item.get("caption", "")).casefold()
+    if caption.startswith("как лучше") or any(word in caption for word in ("что выбрать", "какой выберете", "я записал два варианта")):
+        return ("calm", ("calm instrumental", "acoustic instrumental", "lofi instrumental"), ("calm", "acoustic", "lofi", "lo-fi", "soft", "piano", "chill", "relax", "instrumental"))
+    if any(word in caption for word in ("каникул", "устал", "тишин", "тревог", "сложно", "пережива", "волнени")):
+        return ("warm", ("warm acoustic instrumental", "gentle piano instrumental", "lofi instrumental"), ("warm", "gentle", "acoustic", "piano", "soft", "chill", "instrumental"))
+    return ("playful", ("playful instrumental", "upbeat instrumental", "quirky jazz instrumental"), ("playful", "upbeat", "quirky", "jazz", "fun", "happy", "light", "instrumental"))
+
+
 def choose_instagram_music(uid: str, item: dict) -> dict | None:
-    """Use authorized audio metadata only; Meta attaches the track server-side."""
+    """Use account-authorized metadata only; Meta attaches the track server-side."""
     if login_kind() != "unified" or item.get("music_disabled") is True:
         return None
+    mood, queries, keywords = music_plan(item)
     used = set()
     for path in PUBLISHED.glob("*.json"):
         try:
@@ -86,29 +96,35 @@ def choose_instagram_music(uid: str, item: dict) -> dict | None:
             used.add(str(record.get("instagram_audio_id", "")))
         except (OSError, ValueError):
             continue
-    for query in ("instrumental", "lofi", "royalty free instrumental", "sound collection", ""):
+    candidates = {}
+    for qi, query in enumerate(queries):
         try:
-            search = {"audio_type": "music", "user_id": uid}
-            if query:
-                search["search_query"] = query
-            rows = call("GET", "/ig_audio", search).get("audio", []) or []
+            rows = call("GET", "/ig_audio", {"audio_type": "music", "user_id": uid,
+                        "search_query": query}).get("audio", []) or []
         except (ApiError, urllib.error.URLError, TimeoutError):
-            print("Instagram audio catalog unavailable; original sound retained")
-            return None
-        for row in rows:
-            # This account-scoped catalog contains audio authorized for third-party API use.
-            # Organic non-ad Reels do not use the advertisements eligibility flag.
-            aid = str(row.get("audio_id", ""))
-            if not aid.isdigit() or aid in used:
+            break
+        for rank, row in enumerate(rows):
+            if not isinstance(row, dict):
                 continue
-            if row.get("audio_type") != "music" or not isinstance(row.get("duration_in_ms"), (int, float)) or row["duration_in_ms"] < 10000:
+            aid = str(row.get("audio_id", ""))
+            duration = row.get("duration_in_ms")
+            if not aid.isdigit() or aid in used or not isinstance(duration, (int, float)) or duration < 10000:
+                continue
+            if row.get("audio_type") not in ("music", None):
                 continue
             title = str(row.get("title", ""))
-            if re.search(r"(?i)explicit|uncensored|18\+", title):
+            artist = str(row.get("display_artist", ""))
+            if not title or re.search(r"(?i)explicit|uncensored|18\+", title):
                 continue
-            return {"id": aid, "title": title, "artist": str(row.get("display_artist", ""))}
-    print("No suitable unused Instagram library asset; original sound retained")
-    return None
+            # Search relevance + mood matches in the metadata; never download or audition audio.
+            score = 30 - 5 * qi - rank + 6 * sum(k in title.casefold() for k in keywords)
+            if aid in candidates:
+                score = max(score, candidates[aid][0]) + 3
+            candidates[aid] = (score, {"id": aid, "title": title, "artist": artist, "mood": mood})
+    if not candidates:
+        print("No suitable unused Instagram library asset; original sound retained")
+        return None
+    return max(candidates.values(), key=lambda candidate: candidate[0])[1]
 
 
 def publish_item(uid: str, item: dict, refs) -> str:
@@ -120,7 +136,7 @@ def publish_item(uid: str, item: dict, refs) -> str:
                   "caption": caption, "share_to_feed": "true"}
         if item.get("cover"):
             params["cover_url"] = public_url(item["cover"])
-        for field in ("instagram_audio_id", "instagram_audio_title", "instagram_audio_artist"):
+        for field in ("instagram_audio_id", "instagram_audio_title", "instagram_audio_artist", "instagram_audio_mood"):
             item.pop(field, None)
         track = choose_instagram_music(uid, item)
         if track:
@@ -135,7 +151,7 @@ def publish_item(uid: str, item: dict, refs) -> str:
                 track = None
             else:
                 item.update(instagram_audio_id=track["id"], instagram_audio_title=track["title"],
-                            instagram_audio_artist=track["artist"])
+                            instagram_audio_artist=track["artist"], instagram_audio_mood=track["mood"])
         if not track:
             cid = call("POST", f"/{uid}/media", params)["id"]
             wait_container(cid, 15)
