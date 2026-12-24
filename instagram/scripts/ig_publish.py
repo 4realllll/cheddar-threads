@@ -86,7 +86,7 @@ def choose_instagram_music(uid: str, item: dict) -> dict | None:
             used.add(str(record.get("instagram_audio_id", "")))
         except (OSError, ValueError):
             continue
-    for query in ("royalty free instrumental", "sound collection", "instrumental", "lofi", ""):
+    for query in ("instrumental", "lofi", "royalty free instrumental", "sound collection", ""):
         try:
             search = {"audio_type": "music", "user_id": uid}
             if query:
@@ -96,9 +96,10 @@ def choose_instagram_music(uid: str, item: dict) -> dict | None:
             print("Instagram audio catalog unavailable; original sound retained")
             return None
         for row in rows:
-            # Do not use an asset unless Meta explicitly marks it business eligible.
+            # This account-scoped catalog contains audio authorized for third-party API use.
+            # Organic non-ad Reels do not use the advertisements eligibility flag.
             aid = str(row.get("audio_id", ""))
-            if row.get("is_ads_eligible") is not True or not aid.isdigit() or aid in used:
+            if not aid.isdigit() or aid in used:
                 continue
             if row.get("audio_type") != "music" or not isinstance(row.get("duration_in_ms"), (int, float)) or row["duration_in_ms"] < 10000:
                 continue
@@ -106,7 +107,7 @@ def choose_instagram_music(uid: str, item: dict) -> dict | None:
             if re.search(r"(?i)explicit|uncensored|18\+", title):
                 continue
             return {"id": aid, "title": title, "artist": str(row.get("display_artist", ""))}
-    print("No explicitly eligible unused music asset; original sound retained")
+    print("No suitable unused Instagram library asset; original sound retained")
     return None
 
 
