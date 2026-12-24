@@ -1,7 +1,9 @@
 name: Cheddar cloud studio
 on:
   schedule:
-    - cron: '37 13,15,17 * * 1,4'
+    # Prepare the next scheduled episode on the previous day and retry early on release day.
+    - cron: '7 11,15 * * 0,3'
+    - cron: '7 5,9,13,16 * * 1,4'
   workflow_dispatch:
   push:
     branches: [main]
@@ -44,4 +46,8 @@ jobs:
           git commit -m 'Queue original studio episode'
           git pull --rebase
           git push origin HEAD:main
-          gh workflow run ig-publish.yml --ref main
+          # Far-future items wait for the next scheduled publisher check.
+          next=$(python instagram/scripts/ig_next.py)
+          if [ "$next" -ge 0 ] && [ "$next" -le 19800 ]; then
+            gh workflow run ig-publish.yml --ref main
+          fi
