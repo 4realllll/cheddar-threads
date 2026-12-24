@@ -1,40 +1,176 @@
 name: Публикация в Threads
-
 on:
+  schedule:
+    - cron: '16 5,11,17 * * *'
+    - cron: '46 6,12,18 * * *'
+  workflow_dispatch:
   push:
     branches: [main]
-    paths: ["posts/queue/**"]
-  workflow_dispatch:
-
+    paths: ['posts/queue/**', '.github/workflows/publish.yml']
 permissions:
   contents: write
-
 concurrency:
   group: publish
   cancel-in-progress: false
-
 jobs:
   publish:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
-      - name: Опубликовать очередь
-        id: pub
+          python-version: '3.12'
+      - run: python -m pip install Pillow==11.3.0
+      - id: plan
+        name: Select one unused editorial item
+        shell: python
+        run: |
+          import datetime as dt
+          import os, subprocess, sys
+          from pathlib import Path
+          sys.path.insert(0,'scripts')
+          from publish_once import keys, normalized, digest
+          bank = """На последнем уроке перед каникулами я бы убрал вопрос «Что вы запомнили за год?». Дал бы одну задачу, на которой в сентябре застряли, и положил рядом старое решение. Разницу в своих силах полезнее увидеть самому, чем услышать от меня «большой прогресс».
+          В норке обнаружилась папка «Разобрать до декабря». Год на ней я предусмотрительно не написал. У вас тоже есть такая папка с неопределённым сроком давности?
+          Перед первым уроком я проверяю звук словами «раз, два, три». Сегодня досчитал до семи и забыл, зачем начал. А что вы обычно говорите в микрофон для проверки?
+          Если в паре постоянно отвечает один, я бы перестал спрашивать «Кто знает?». Минуту пишут оба, потом сравниваем. Быстрота реакции одного ученика слишком легко превращается в мнимое понимание всей группы.
+          Придумал название для папки с неудачными объяснениями — «Нужен другой вход». Иногда возвращаюсь туда и вижу, что мешало одно лишнее слово. Какое слово из своего предмета вы дольше всего учились объяснять?
+          Подготовил белую доску, белый фон и белый карандаш. Первое объяснение получилось очень прозрачным. Какая мелочь у вас однажды сорвала красивый замысел?
+          Я против того, чтобы на пробном занятии перечислять все пробелы подряд. Когда их десять, человек уходит с ощущением «я ничего не умею». Я бы выбрал один и прямо на уроке показал, как его закрыть.
+          Выписал на листок все «просто» из одного объяснения и убрал их. Текст стал короче, а я заметил место, где сам перепрыгнул через целый шаг. Есть у вас такое слово-паразит?
+          С утра включил демонстрацию экрана и торжественно показал собственное лицо ещё в одном окне. Два мышонка, ни одной презентации. Какая кнопка у вас самая коварная?
+          Опечатку в условии я бы объявил сразу. Пока преподаватель с интересом наблюдает, кто обнаружит подвох, добросовестный ученик может десять минут искать ошибку у себя. Редакторские игры хороши, когда о них договорились.
+          Иногда я оставляю в конце конспекта пустое место под вопрос, который мне ещё не задали. Самое интересное на странице обычно появляется там. А что вы вписываете в план уже по ходу дела?
+          Взялся точить карандаш перед уроком и заодно наточил ещё восемь. Теперь у меня готовы все карандаши и половина урока. Чем вы особенно продуктивно откладываете подготовку?
+          Одинаковый уровень ещё не повод объединять учеников в пару. Если одному нужен экзамен, а другому разговорная практика, половину урока кто-нибудь будет вежливо ждать своей очереди.
+          Сочинял упражнение на внимание и дважды пронумеровал пункт четыре. Получилось убедительнее, чем я рассчитывал. Вы оставляете в материалах намеренные мелкие ошибки?
+          На столе две стопки листов — «нужно сегодня» и «зачем я это распечатал». Через десять минут они обычно меняются местами. Что вы до сих пор печатаете для онлайн-уроков?
+          Я бы не заставлял переписывать готовое решение из интернета. Поменял бы одно условие и попросил показать, какой шаг теперь не работает. Это куда труднее, чем аккуратно переписать три страницы.
+          Сегодня заметил, что у самой удачной моей памятки нет заголовка. Она начинается со слов «Если застряли, посмотрите сюда». С какой фразы начинается ваша любимая памятка?
+          У меня в словаре появились «предпоследняя версия», «самая последняя» и «вот эту открывать». Как у вас называется файл, который точно пора отправлять?
+          Если проверяем понимание текста, я за минуту тишины перед чтением вслух. Иначе легко измерить, как человек справляется с волнением, и принять результат за знание предмета.
+          Листая старые материалы, нашёл задание, на которое сам бы сейчас ответил иначе. Удивительно приятно поспорить с прошлогодним собой. Какую часть курса вы переписали бы сегодня?
+          Разложил на столе мандарины для примера с дробями. К концу подготовки пришлось менять знаменатель. Что из ваших наглядных пособий рискует не дожить до урока?
+          На первой встрече после перерыва я бы не начинал с проверки всего, что забыто. Одно знакомое задание без подсказки даст точку отсчёта. Остальное выяснится в работе.
+          Я придумал себе маленькую традицию — сохранять одно удачное объяснение в месяц. За год получается двенадцать вещей, которым я научился сам. Что из своей работы за год вы бы сохранили?
+          Проверил календарь на стене, на планшете и в голове. Два голоса против одного, сегодня всё-таки рабочий день. На какой день недели у вас сейчас похоже настроение?
+          Я за обычный урок в праздник, если уж о нём договорились. Нарисовать шапки на всех персонажах задачи легко. Сделать так, чтобы занятие стоило пропущенной прогулки, гораздо труднее.
+          В детстве я думал, что преподаватель помнит наизусть весь учебник. Теперь подозреваю, что он просто виртуозно находил нужную страницу. Какой миф о профессии у вас развеялся первым?
+          У меня ровно три положения настольной лампы — темно, светло и допрос. Как вы нашли свет, при котором и доску видно, и глаза не просят выходной?
+          Полный конспект до занятия я бы дал без колебаний. Если после чтения на уроке нечего делать, я бы пересмотрел сам урок. Время вдвоём слишком дорого для диктовки заголовков.
+          Я завёл список примеров, понятных без знания фильмов, игр и мемов. Первым туда попал лифт, вторым — очередь за булочками. Что бы вы поставили третьим?
+          Утренний квест — найти колпачок, пока маркер ещё пишет. Сегодня победил маркер, он оказался с кнопкой. Какой канцелярской мелочи вы радуетесь совершенно по-взрослому?
+          За быстрое решение я бы не выдавал ещё пять таких же примеров. Так за скорость получается дополнительная работа. Лучше попросить показать короткий путь и оставить человеку заслуженную передышку.
+          В конце занятия иногда прошу придумать заголовок для сегодняшнего урока. Мой вариант почти всегда длиннее. Как бы вы назвали свой сегодняшний урок, если бы это была глава книги?
+          Наушники распутаны, ручка пишет, на столе порядок. Сижу и пытаюсь понять, что забыл. Какая мелочь у вас означает, что можно начинать?
+          Выбор домашки работает, только если преподаватель готов принять самый лёгкий вариант без вздоха и поднятой брови. Иначе это экзамен на умение угадать, чего от тебя хотят.
+          Я попробовал читать свои инструкции буквально и остановился на «откройте нужную страницу». Нужную кому, Чеддер? Какие уточнения вы теперь всегда добавляете к заданиям?
+          Собрал материалы на урок в одну папку. Нашёл папку с тем же названием внутри неё. Сколько уровней вложенности отделяют вас от любимого упражнения?
+          Я бы взялся за разовую консультацию перед контрольной, даже если за час всё не наверстать. Разобраться в одной конкретной трудности — уже честная цель на встречу.
+          Недавно я убрал из задания первую строчку с названием темы. Внезапно пришлось ещё и догадаться, какой способ пригодится. Вы иногда прячете тему до конца занятия?
+          Поставил таймер на разминку и десять минут следил, как идут секунды на обычных часах. Оказывается, таймер надо запустить. Как вы чувствуете время без часов?
+          У хорошего вопроса не всегда есть право на оставшиеся полчаса урока. Я за то, чтобы записать его и договориться, когда к нему вернёмся. А вот забыть эту договорённость — отличный способ отучить людей спрашивать.
+          Есть особенный звук у очного занятия — когда оба молча пишут, а потом одновременно откладывают ручки. По какому звуку вы бы узнали свою работу с закрытыми глазами?
+          Подготовил карточки и перевернул их ответами вверх. Разминку пришлось назвать «Угадайте вопрос». Какую случайность вы потом превратили в упражнение?
+          Учебник покупают один раз, а неудачный порядок тем приходится терпеть месяцами. Я бы смело открыл пятую главу раньше второй, если именно её сейчас не хватает для решения.
+          Я думал, что моя самая рабочая вещь — планшет. Потом потерял маленькую подставку под него и узнал, кто здесь главный. Без какой незаметной вещи ваш урок сразу стал бы неудобнее?""".splitlines()
+          assert len(bank) == len(set(map(normalized,bank))) == 44
+          assert all(0 < len(t) < 450 and 'http' not in t for t in bank)
+          now = dt.datetime.now(dt.timezone(dt.timedelta(hours=3)))
+          day = now.date()
+          slot = next((i for i,h in enumerate((8,14,20),1) if h <= now.hour < h+3),None)
+          posts = Path('posts')
+          queue = posts/'queue'
+          archive = posts/'published'
+          if not slot or Path('PAUSE').exists() or (posts/'PAUSE').exists():
+              sys.exit(0)
+          target = queue/f'{day}-{slot}.txt'
+          if any((posts/folder/target.name).exists() for folder in ('published','held','failed')):
+              print('Slot already processed:',target.stem)
+              sys.exit(0)
+          pending = list(queue.glob('*.txt'))
+          if pending and pending != [target]:
+              raise SystemExit('Another item in queue, check before sending')
+          if any((posts/'held').glob('*.txt')) or any((posts/'failed').glob('*.txt')):
+              raise SystemExit('Resolve held or failed items first')
+          existing = list(archive.glob('*.txt'))
+          if len(list(archive.glob(f'{day}-*.txt'))) >= 3:
+              sys.exit(0)
+          used = {normalized(p.read_text(encoding='utf-8-sig').split('\n---\nthreads_id:')[0]) for p in existing}
+          refs = set(subprocess.check_output(['git','ls-remote','--refs','origin','refs/tags/cheddar-once/threads/*'],text=True,timeout=45).split()[1::2])
+          known = {'refs/tags/cheddar-once/threads/slot-'+digest(f.name.encode()) for f in existing if 'threads_id:' in f.read_text()}
+          if any('/slot-' in ref and ref not in known for ref in refs):
+              raise SystemExit('Unresolved Threads reservation')
+          if not pending:
+              candidates = list(range(2+slot-1,len(bank),3))
+              if str(day)=='2026-12-24' and slot in (2,3):
+                  candidates.insert(0,slot-2)
+              idx = next((i for i in candidates if normalized(bank[i]) not in used),None)
+              if idx is None:
+                  raise SystemExit('Refill editorial bank; no repeats')
+              queue.mkdir(exist_ok=True,parents=True)
+              target.write_text(bank[idx]+'\n',encoding='utf-8')
+              if idx%4==3:
+                  title = bank[idx].split('.')[0]
+                  subprocess.run([sys.executable,'scripts/make_card.py','--title',title,'--pose','assets/poses/thinking.png','--out',str(target.with_suffix('.png'))],check=True)
+          text = target.read_text(encoding='utf-8-sig').strip()
+          if not 0 < len(text) < 450 or 'http' in text or set(keys('threads',target,text,archive)) & refs:
+              raise SystemExit('Invalid or repeated content')
+          with open(os.environ['GITHUB_OUTPUT'],'a') as out:
+              print('ready=true',file=out)
+              print('stem='+target.stem,file=out)
+      - name: Persist queue before publication
+        if: steps.plan.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          git config user.name cheddar-bot
+          git config user.email cheddar-bot@users.noreply.github.com
+          git add -A posts/queue
+          if ! git diff --cached --quiet; then
+            git commit -m 'Prepare one Threads slot'
+            git push origin HEAD:main
+          fi
+      - id: pub
+        if: steps.plan.outputs.ready == 'true'
         env:
           THREADS_TOKEN: ${{ secrets.THREADS_TOKEN }}
-        run: python scripts/publish.py
-        continue-on-error: true
-      - name: Сохранить опубликованное
         run: |
-          git config user.name "cheddar-bot"
-          git config user.email "cheddar-bot@users.noreply.github.com"
+          GITHUB_SHA="$(git rev-parse HEAD)" python scripts/publish.py
+        continue-on-error: true
+      - name: Archive and verify returned ID
+        if: steps.plan.outputs.ready == 'true'
+        env:
+          STEM: ${{ steps.plan.outputs.stem }}
+        run: |
+          set -euo pipefail
           git add -A posts
-          git diff --cached --quiet || git commit -m "Опубликовано в Threads"
-          git pull --rebase
-          git push
-      - name: Сообщить об ошибке
-        if: steps.pub.outcome == 'failure'
-        run: exit 1
+          if ! git diff --cached --quiet; then
+            git commit -m "Record Threads outcome $STEM"
+            git pull --rebase
+            git push origin HEAD:main
+          fi
+          test "${{ steps.pub.outcome }}" = success
+          grep -E '^threads_id: [0-9]+$' "posts/published/$STEM.txt"
+      - name: Confirm most recent public permalink
+        env:
+          THREADS_TOKEN: ${{ secrets.THREADS_TOKEN }}
+        shell: python
+        run: |
+          from pathlib import Path
+          import sys, re, os
+          sys.path.insert(0,'scripts')
+          from publish import call
+          f=max(Path('posts/published').glob('*.txt'))
+          mid=re.search(r'^threads_id: (\d+)$',f.read_text(),re.M).group(1)
+          try:
+              link=call('GET','/'+mid,{'fields':'permalink','access_token':os.environ['THREADS_TOKEN']})['permalink']
+          except Exception:
+              print('Permalink unavailable, check archived ID')
+              sys.exit(0)
+          if re.fullmatch(r'https://(?:www\.)?threads\.(?:com|net)/@cheddar_check/post/[A-Za-z0-9_-]+/?',link):
+              with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as summary:
+                  print(f'[{mid}]({link})',file=summary)
