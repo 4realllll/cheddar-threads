@@ -77,11 +77,12 @@ def wait_container(cid: str, minutes: int = 10) -> None:
 
 def music_plan(item: dict) -> tuple[str, tuple[str, ...], tuple[str, ...]]:
     caption = str(item.get("caption", "")).casefold()
+    # Don prefers modern, rhythmic music rather than slow ambient or piano.
     if caption.startswith("как лучше") or any(word in caption for word in ("что выбрать", "какой выберете", "я записал два варианта")):
-        return ("calm", ("calm instrumental", "acoustic instrumental", "lofi instrumental"), ("calm", "acoustic", "lofi", "lo-fi", "soft", "piano", "chill", "relax", "instrumental"))
+        return ("neutral groove", ("chill hip hop beat", "groovy instrumental beat", "upbeat pop instrumental"), ("beat", "groove", "hip hop", "hip-hop", "chillhop", "rhythm", "pop", "funk", "instrumental"))
     if any(word in caption for word in ("каникул", "устал", "тишин", "тревог", "сложно", "пережива", "волнени")):
-        return ("warm", ("warm acoustic instrumental", "gentle piano instrumental", "lofi instrumental"), ("warm", "gentle", "acoustic", "piano", "soft", "chill", "instrumental"))
-    return ("playful", ("playful instrumental", "upbeat instrumental", "quirky jazz instrumental"), ("playful", "upbeat", "quirky", "jazz", "fun", "happy", "light", "instrumental"))
+        return ("warm groove", ("smooth hip hop beat", "warm groove instrumental", "chill electronic beat"), ("beat", "groove", "smooth", "chill", "hip hop", "hip-hop", "electronic", "rhythm"))
+    return ("playful groove", ("upbeat hip hop beat", "funky pop groove", "bouncy electronic beat"), ("beat", "groove", "upbeat", "funk", "pop", "bouncy", "hip hop", "rhythm"))
 
 
 def choose_instagram_music(uid: str, item: dict) -> dict | None:
@@ -118,6 +119,8 @@ def choose_instagram_music(uid: str, item: dict) -> dict | None:
                 continue
             # Search relevance + mood matches in the metadata; never download or audition audio.
             score = 30 - 5 * qi - rank + 6 * sum(k in title.casefold() for k in keywords)
+            if re.search(r"(?i)peaceful piano|sleep|meditation|lullaby|ambient relaxation|sad piano|solo piano", title):
+                score -= 50
             if aid in candidates:
                 score = max(score, candidates[aid][0]) + 3
             candidates[aid] = (score, {"id": aid, "title": title, "artist": artist, "mood": mood})
