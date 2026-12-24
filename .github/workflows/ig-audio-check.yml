@@ -29,16 +29,20 @@ jobs:
           account = me()
           if account.get('username', '').casefold() != 'cheddar_check':
               raise SystemExit('Unexpected account')
-          total = eligible = 0
+          total = eligible = unknown = 0
           try:
-              for query in ('instrumental', 'lofi', 'jazz'):
-                  data = call('GET', '/ig_audio', {'audio_type': 'music', 'user_id': account['user_id'], 'search_query': query})
+              for query in ('royalty free instrumental', 'sound collection', ''):
+                  params = {'audio_type': 'music', 'user_id': account['user_id']}
+                  if query:
+                      params['search_query'] = query
+                  data = call('GET', '/ig_audio', params)
                   rows = data.get('audio', [])
                   total += len(rows)
                   eligible += sum(x.get('is_ads_eligible') is True and bool(x.get('audio_id')) for x in rows)
+                  unknown += sum(x.get('is_ads_eligible') is None for x in rows)
           except ApiError as e:
               m = re.search(r'"code"\s*:\s*(\d+)', str(e))
               raise SystemExit('Audio metadata request denied; API code '+(m.group(1) if m else 'unknown')) from None
-          print(f'Audio catalog: {total} metadata results, {eligible} eligible for business use')
+          print(f'Audio catalog: {total} metadata results, {eligible} explicitly eligible, {unknown} without eligibility field')
           if not eligible:
               raise SystemExit('No explicitly eligible audio returned; keep original sound')
