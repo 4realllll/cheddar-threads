@@ -18,6 +18,7 @@
 - ошибка → attempts += 1; после 3 попыток → failed/. Код выхода 1 (GitHub пришлёт письмо).
 """
 import json
+import re
 import os
 import shutil
 import sys
@@ -28,7 +29,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from ig_api import IG, PAGES, REPO, ApiError, call, me, require_token, write_status  # noqa: E402
+from ig_api import IG, PAGES, REPO, ApiError, call, me, require_token, write_status, login_kind  # noqa: E402
 
 sys.path.insert(0, str(IG.parent / "scripts"))
 from publish_once import Held, keys, reserve
@@ -74,6 +75,41 @@ def wait_container(cid: str, minutes: int = 10) -> None:
     raise ApiError(f"контейнер {cid} не обработался за {minutes} мин")
 
 
+def choose_instagram_music(uid: str, item: dict) -> dict | None:
+    """Use authorized audio metadata only; Meta attaches the track server-side."""
+    if login_kind() != "unified" or item.get("music_disabled") is True:
+        return None
+    used = set()
+    for path in PUBLISHED.glob("*.json"):
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+            used.add(str(record.get("instagram_audio_id", "")))
+        except (OSError, ValueError):
+            continue
+    for query in ("royalty free instrumental", "sound collection", "instrumental", "lofi", ""):
+        try:
+            search = {"audio_type": "music", "user_id": uid}
+            if query:
+                search["search_query"] = query
+            rows = call("GET", "/ig_audio", search).get("audio", []) or []
+        except (ApiError, urllib.error.URLError, TimeoutError):
+            print("Instagram audio catalog unavailable; original sound retained")
+            return None
+        for row in rows:
+            # Do not use an asset unless Meta explicitly marks it business eligible.
+            aid = str(row.get("audio_id", ""))
+            if row.get("is_ads_eligible") is not True or not aid.isdigit() or aid in used:
+                continue
+            if row.get("audio_type") != "music" or not isinstance(row.get("duration_in_ms"), (int, float)) or row["duration_in_ms"] < 10000:
+                continue
+            title = str(row.get("title", ""))
+            if re.search(r"(?i)explicit|uncensored|18\+", title):
+                continue
+            return {"id": aid, "title": title, "artist": str(row.get("display_artist", ""))}
+    print("No explicitly eligible unused music asset; original sound retained")
+    return None
+
+
 def publish_item(uid: str, item: dict, refs) -> str:
     caption = item.get("caption", "").strip()
     if len(caption) > 2200:
@@ -83,8 +119,25 @@ def publish_item(uid: str, item: dict, refs) -> str:
                   "caption": caption, "share_to_feed": "true"}
         if item.get("cover"):
             params["cover_url"] = public_url(item["cover"])
-        cid = call("POST", f"/{uid}/media", params)["id"]
-        wait_container(cid, 15)
+        for field in ("instagram_audio_id", "instagram_audio_title", "instagram_audio_artist"):
+            item.pop(field, None)
+        track = choose_instagram_music(uid, item)
+        if track:
+            try:
+                music_params = dict(params, audio_configuration=json.dumps({
+                    "audio_id": track["id"], "audio_volume": 25, "video_volume": 100}))
+                cid = call("POST", f"/{uid}/media", music_params)["id"]
+                wait_container(cid, 15)
+            except ApiError:
+                # No final publish or reservation has happened yet; safe to fall back.
+                print("Music container not accepted; continuing with original sound")
+                track = None
+            else:
+                item.update(instagram_audio_id=track["id"], instagram_audio_title=track["title"],
+                            instagram_audio_artist=track["artist"])
+        if not track:
+            cid = call("POST", f"/{uid}/media", params)["id"]
+            wait_container(cid, 15)
     elif item["type"] == "carousel":
         imgs = item.get("images", [])
         if not 2 <= len(imgs) <= 10:
