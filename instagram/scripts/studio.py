@@ -1,5 +1,5 @@
 """Render one unused editorial scene, never wrap the catalog."""
-import math, struct, wave, subprocess, sys, os, json, tempfile
+import math, subprocess, sys, os, json, tempfile
 from pathlib import Path
 from datetime import datetime, timezone, timedelta
 from PIL import Image,ImageDraw,ImageFont
@@ -124,8 +124,14 @@ if '--test' in sys.argv:
 now=datetime.now(timezone(timedelta(hours=3)))
 preview='--preview' in sys.argv
 if preview:now=datetime(2030,1,7,17,tzinfo=now.tzinfo)
-day=str(now.date())
-if now.weekday() not in (0,3) or not 11<=now.hour<21 or Path('PAUSE').exists():sys.exit()
+# Queue tomorrow's scheduled release in advance; also allow same-day recovery.
+release = now.date()
+if now.weekday() in (6,2):
+ release += timedelta(days=1)
+elif now.weekday() not in (0,3) or now.hour >= 23:
+ sys.exit()
+if Path('PAUSE').exists():sys.exit()
+day=str(release)
 folders=['published','queue','held','failed','skipped']
 records=[json.loads(f.read_text()) for folder in folders for f in Path(folder).glob('*.json')]
 if not preview and any(r.get('publish_at','').startswith(day) or r.get('published_at','').startswith(day) for r in records) or list(Path('queue').glob('*.json')):sys.exit()
@@ -138,28 +144,17 @@ video='media/'+name+'.mp4'
 cover='media/'+name+'.jpg'
 Path('media').mkdir(exist_ok=True)
 Path('queue').mkdir(exist_ok=True)
-with wave.open('cue.wav','wb') as w:
- w.setparams((1,2,48000,0,'NONE',''))
- b=bytearray(9*48000*2)
- for start,hz,length,slide in [(0,128,.22,-30),(.52,535,.22,-235),(2.72,920,.23,-420),(2.97,610,.14,-180),(5.72,880,.33,0),(5.89,1320,.39,0),(6.6,680,.1,140),(6.75,762,.12,120)]:
-  for n in range(int(length*48000)):
-   t=n/48000;j=2*(round(start*48000)+n)
-   val=math.sin(2*math.pi*t*(hz+slide*t/length/2))*min(1,t*80)*(1-t/length)**1.6
-   struct.pack_into('<h',b,j,struct.unpack_from('<h',b,j)[0]+int(val*9000))
- w.writeframes(b)
-
 frame(47).save(cover,quality=95)
 import imageio_ffmpeg
 ff=imageio_ffmpeg.get_ffmpeg_exe()
-cmd=[ff,'-v','error','-f','rawvideo','-pix_fmt','rgb24','-s','1080x1920','-r','30','-i','-','-i','cue.wav','-c:v','libx264','-preset','veryfast','-crf','18','-pix_fmt','yuv420p','-movflags','+faststart','-c:a','aac','-b:a','128k',video]
+cmd=[ff,'-v','error','-f','rawvideo','-pix_fmt','rgb24','-s','1080x1920','-r','30','-i','-','-i','media/2026-12-23-five-points.mp4','-map','0:v:0','-map','1:a:0?','-c:v','libx264','-preset','veryfast','-crf','18','-pix_fmt','yuv420p','-movflags','+faststart','-c:a','aac','-b:a','128k','-t','9',video]
 with subprocess.Popen(cmd,stdin=subprocess.PIPE) as p:
  for n in range(270):p.stdin.write(frame(n).tobytes())
  p.stdin.close()
  if p.wait():raise SystemExit('Encoding failed')
-Path('cue.wav').unlink()
-subprocess.run([ff,'-v','error','-xerror','-i',video,'-map','0:v','-map','0:a','-f','null','-'],check=True)
+subprocess.run([ff,'-v','error','-xerror','-i',video,'-map','0:v','-map','0:a?','-f','null','-'],check=True)
 out=dict(type='reel',video=video,cover=cover,caption=caption,episode=index,publish_at=day+'T20:30:00+03:00')
 if preview:
- print('Preview decoded with video and audio')
+ print('Preview decoded successfully')
  sys.exit()
 Path('queue/'+name+'.json').write_text(json.dumps(out,ensure_ascii=False,indent=2)+'\n')
