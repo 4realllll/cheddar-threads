@@ -110,6 +110,132 @@ def frame(i):
   a.paste(poses[k],(510-poses[k].width//2,y),poses[k])
  return a
 
+# Non-Reel days: the same brand, evergreen teaching notes, no adverts.
+carousels = [
+ ("Урок перед праздником", "Не превращайте праздник в контрольную", [
+  ("Одна цель", "Выберите то, что хочется закрепить до каникул. Остальное можно отложить."),
+  ("Знакомое с новым", "Пусть ученик решит привычную задачу в неожиданном праздничном контексте."),
+  ("Свободный финал", "Оставьте пять минут для вопросов или выбора любимого задания.")]),
+ ("Домашка на каникулах", "Три решения вместо длинного списка", [
+  ("Минимум", "Дайте одно короткое задание, которое действительно нужно, а не целую пачку."),
+  ("Выбор", "Предложите два формата: например, придумать свой пример или объяснить готовый."),
+  ("Договорённость", "Уточните, когда вернётесь к работе. Не просите отчёт каждый день.")]),
+ ("Ученик молчит", "Как дать время на ответ", [
+  ("Не спешите", "Досчитайте про себя до пяти после вопроса. Не отвечайте за ученика."),
+  ("Уточните вопрос", "Если тишина остаётся, вместо повторения той же фразы упростите её."),
+  ("Дайте опору", "Предложите начало ответа, но оставьте место для самостоятельной мысли.")]),
+ ("После ошибки", "Что сказать вместо «нет»", [
+  ("Найдите верное", "Назовите тот шаг, который уже получился."),
+  ("Укажите место", "Попросите сравнить два соседних шага, не называя готовый ответ."),
+  ("Дайте второй ход", "Позвольте исправить ответ и объяснить, что изменилось.")]),
+ ("Перед Новым годом", "Подведение итогов без оценки", [
+  ("Пример из прошлого", "Найдите задачу, которая раньше вызывала трудность."),
+  ("Заметный шаг", "Попросите ученика назвать то, что сейчас стало проще."),
+  ("Новая цель", "Выберите вместе один навык для начала января.")]),
+ ("Первое занятие января", "Мягко вернуться к работе", [
+  ("Без допроса", "Не начинайте с длинного списка того, что ученик забыл."),
+  ("Один знакомый шаг", "Дайте небольшую задачу с понятным условием."),
+  ("Новый ориентир", "По ответу решите, что повторить, а что уже можно не трогать.")]),
+ ("Задание слишком лёгкое", "Как добавить глубину", [
+  ("Почему?", "Попросите объяснить выбор способа, а не только назвать ответ."),
+  ("Что изменится?", "Поменяйте одно условие и сравните результат."),
+  ("Свой пример", "Пусть ученик составит похожую задачу и проверит вас.")]),
+ ("Обратная связь", "Три фразы по делу", [
+  ("Конкретика", "Вместо «молодец» назовите один удачный шаг."),
+  ("Одна поправка", "Выберите самое важное изменение, не перечисляйте все недочёты."),
+  ("Следующее действие", "Договоритесь, что ученик попробует прямо сейчас.")]),
+ ("Не хватает времени", "Как закончить занятие", [
+  ("Выберите главное", "Не пытайтесь пройти оставшиеся задания в ускоренном темпе."),
+  ("Сформулируйте итог", "Ученик называет одно открытие или правило своими словами."),
+  ("Продолжим здесь", "Отметьте место, с которого начнёте в следующий раз.")]),
+ ("Ученик просит подсказку", "Три ступени помощи", [
+  ("Место", "Попросите показать часть задания, на которой возникла трудность."),
+  ("Направление", "Напомните подходящий инструмент или правило, не весь алгоритм."),
+  ("Один шаг", "Вместе сделайте первый ход, остальное оставьте ученику.")]),
+ ("Сложный вопрос", "Что делать, если не знаете", [
+  ("Честный ответ", "Не угадывайте и не придумывайте объяснение на лету."),
+  ("Путь проверки", "Определите, какой источник или пример поможет разобраться."),
+  ("Вернитесь к вопросу", "Запишите его и начинайте следующую встречу с ответа.")]),
+ ("Ученик спешит", "Как вернуть внимание", [
+  ("Чтение условия", "Попросите выделить слова, от которых зависит решение."),
+  ("Самопроверка", "Предложите проверить результат другим способом."),
+  ("Объяснение", "Пусть ученик назовёт шаг, на котором легче всего ошибиться.")]),
+ ("Разговор с родителем", "Сообщение без общих фраз", [
+  ("Факт", "Назовите, какую задачу или навык ученик освоил на занятии."),
+  ("Трудность", "Опишите одну конкретную трудность без ярлыков."),
+  ("План", "Коротко напишите, над чем будете работать дальше.")]),
+ ("План на урок", "Оставьте место неожиданному", [
+  ("Основа", "Запланируйте одну ключевую цель, без которой урок не состоится."),
+  ("Резерв", "Подготовьте короткое задание на случай, если останется время."),
+  ("Гибкость", "Если возник важный вопрос, измените последовательность, а не цель.")]),
+ ("Свой пример ученика", "Как проверить понимание", [
+  ("Предложите тему", "Пусть ученик сам придумает пример к знакомому правилу."),
+  ("Проверьте границы", "Спросите, когда правило уже не сработает."),
+  ("Объясните выбор", "Попросите рассказать, почему пример подходит.")]),
+ ("Пауза на уроке", "Как не бояться тишины", [
+  ("Чёткая задача", "Сначала уточните, что именно нужно обдумать."),
+  ("Время для мысли", "Дайте короткую паузу без новых инструкций."),
+  ("Сравнение", "Предложите озвучить ход мысли, даже если ответ ещё не готов.")]),
+]
+def carousel_frames(index):
+ title, subtitle, tips = carousels[index]
+ bg='#FEC13B'; light='#FEFAF2'; ink='#2C3A5E'
+ def para(d, text, y, size, color, weight='Black', width=900, max_rows=5):
+  for sz in range(size,39,-2):
+   f=font(sz,weight); rows=['']
+   words=text.split()
+   for word in words:
+    trial=(rows[-1]+' '+word).strip()
+    if rows[-1] and d.textlength(trial,font=f)>width:rows.append(word)
+    else:rows[-1]=trial
+   if len(rows)<=max_rows and max(d.textlength(row,font=f) for row in rows)<=width:break
+  assert len(rows)<=max_rows and all(d.textlength(row,font=f)<=width for row in rows)
+  for row in rows:
+   d.text((85,y),row,font=f,fill=color); y+=sz+13
+  return y
+ def mascot(img, pose, maxw, maxh, bottom=1230):
+  p=Image.open('toolkit/poses/'+pose+'.webp').convert('RGBA')
+  p.thumbnail((maxw,maxh),Image.Resampling.LANCZOS)
+  img.paste(p,(540-p.width//2,bottom-p.height),p)
+ def base(color, num):
+  im=Image.new('RGB',(1080,1350),color); d=ImageDraw.Draw(im)
+  d.text((85,62),'ЗАМЕТКИ ЧЕДДЕРА',font=font(30,'Bold'),fill=ink if color!=ink else light)
+  d.text((990,67),f'{num}/5',font=font(30,'Bold'),fill=ink if color!=ink else light,anchor='ra')
+  return im,d
+ im,d=base(bg,1)
+ y=para(d,title,155,100,ink,max_rows=3)+30
+ y=para(d,subtitle,y,61,ink,'Bold',max_rows=3)
+ assert y<780
+ mascot(im,'think',570, max(240,1180-y-40),1190)
+ d.text((85,1260),'листайте →',font=font(33,'Bold'),fill=ink)
+ yield im
+ for k,(heading,body) in enumerate(tips,1):
+  im,d=base(light if k%2 else '#FDCF89',k+1)
+  d.rounded_rectangle((85,157,995,252),30,fill=ink)
+  d.text((126,205),f'ШАГ {k}',font=font(42,'Bold'),fill=light,anchor='lm')
+  y=para(d,heading,310,78,ink,max_rows=3)+37
+  y=para(d,body,y,56,'#271F1F','SemiBold',max_rows=5)
+  assert y<1010
+  mascot(im,('point','detective','celebrate')[k-1],440,max(130,1235-y-28),1235)
+  yield im
+ im,d=base(ink,5)
+ y=para(d,'Как у вас?',185,110,light,max_rows=2)+55
+ y=para(d,'Какой из трёх шагов вы бы попробовали первым?',y,65,light,'Bold',max_rows=4)
+ assert y<800
+ mascot(im,'wave',510, max(230,1240-y-50),1240)
+ yield im
+def make_carousel(day, index):
+ title, subtitle, tips=carousels[index]
+ name=day+'-notes-'+str(index)
+ imgs=[]
+ for n,im in enumerate(carousel_frames(index),1):
+  path='media/'+name+'-'+str(n)+'.jpg'
+  im.save(path,quality=92,optimize=True)
+  imgs.append(path)
+ caption=title+'. '+subtitle+'.\n\n'+ '\n'.join(f'{i}. {h}: {b}' for i,(h,b) in enumerate(tips,1))+'\n\nКакой шаг вы бы попробовали первым?\n#репетитор #репетиторство #репетиторонлайн #частныйпреподаватель #советырепетитору'
+ return name,dict(type='carousel',images=imgs,caption=caption,carousel_episode=index,publish_at=day+'T20:30:00+03:00')
+
+
 def validate():
  seen=set()
  for i in range(len(episodes)):
@@ -117,24 +243,42 @@ def validate():
   assert caption not in seen
   seen.add(caption)
   for n in (0,47,114,200):frame(n)
- print(len(seen),'captions and layouts OK')
+ for i in range(len(carousels)):
+  assert all(im.size==(1080,1350) for im in carousel_frames(i))
+ print(len(seen),'Reels and',len(carousels),'carousel layouts OK')
 if '--test' in sys.argv:
  validate()
  sys.exit()
 now=datetime.now(timezone(timedelta(hours=3)))
 preview='--preview' in sys.argv
 if preview:now=datetime(2030,1,7,17,tzinfo=now.tzinfo)
-# Queue tomorrow's scheduled release in advance; also allow same-day recovery.
-release = now.date()
-if now.weekday() in (6,2):
- release += timedelta(days=1)
-elif now.weekday() not in (0,3) or now.hour >= 23:
- sys.exit()
+# Daily feed: Reels Mon/Thu; original carousels on all other days.
 if Path('PAUSE').exists():sys.exit()
-day=str(release)
 folders=['published','queue','held','failed','skipped']
 records=[json.loads(f.read_text()) for folder in folders for f in Path(folder).glob('*.json')]
-if not preview and any(r.get('publish_at','').startswith(day) or r.get('published_at','').startswith(day) for r in records) or list(Path('queue').glob('*.json')):sys.exit()
+if not preview and (list(Path('held').glob('*.json')) or list(Path('failed').glob('*.json'))):
+ sys.exit()
+days={r.get('publish_at','')[:10] for r in records} | {r.get('published_at','')[:10] for r in records}
+if preview:
+ release=now.date()
+else:
+ # Start tomorrow; never release an unscheduled extra item tonight.
+ start=datetime(2026,12,26).date()
+ candidates=[now.date()] if now.hour<23 else []
+ if now.hour>=15:candidates.append(now.date()+timedelta(days=1))
+ release=next((d for d in candidates if d>=start and str(d) not in days),None)
+ if release is None:sys.exit()
+ if list(Path('queue').glob('*.json')):sys.exit()
+day=str(release)
+if release.weekday() not in (0,3):
+ used={r.get('carousel_episode') for r in records}
+ index=next((i for i in range(len(carousels)) if i not in used),None)
+ if index is None:raise SystemExit('Carousel bank exhausted; do not recycle')
+ Path('media').mkdir(exist_ok=True)
+ Path('queue').mkdir(exist_ok=True)
+ name,out=make_carousel(day,index)
+ if not preview:Path('queue/'+name+'.json').write_text(json.dumps(out,ensure_ascii=False,indent=2)+'\n')
+ sys.exit()
 used={r.get('episode') for r in records}
 index=next((i for i in range(len(episodes)) if i not in used),None)
 if index is None:raise SystemExit('Editorial catalog exhausted; do not recycle')
