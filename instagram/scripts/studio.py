@@ -233,8 +233,24 @@ def make_carousel(day, index):
   im.save(path,quality=92,optimize=True)
   imgs.append(path)
  caption=title+'. '+subtitle+'.\n\n'+ '\n'.join(f'{i}. {h}: {b}' for i,(h,b) in enumerate(tips,1))+'\n\nКакой шаг вы бы попробовали первым?\n#репетитор #репетиторство #репетиторонлайн #частныйпреподаватель #советырепетитору'
- return name,dict(type='carousel',images=imgs,caption=caption,carousel_episode=index,publish_at=day+'T20:30:00+03:00')
+ return name,dict(type='carousel',images=imgs,caption=caption,carousel_episode=index,publish_at=day+'T13:30:00+03:00')
 
+
+def plan_slots(now, records):
+ start=datetime(2026,12,26).date()
+ seen={(r.get('publish_at','')[:10],r.get('type')) for r in records}
+ seen|={(r.get('published_at','')[:10],r.get('type')) for r in records}
+ # Recover today's releases only in the named windows; otherwise prepare tomorrow.
+ days=[now.date()]
+ if now.hour>=15:days.append(now.date()+timedelta(days=1))
+ for d in days:
+  if d<start:continue
+  slots=[]
+  for kind,closing_hour in [('carousel',16),('reel',23)]:
+   if d==now.date() and now.hour>=closing_hour:continue
+   if (str(d),kind) not in seen:slots.append((str(d),kind))
+  if slots:return slots
+ return []
 
 def validate():
  seen=set()
@@ -246,59 +262,63 @@ def validate():
  for i in range(len(carousels)):
   assert all(im.size==(1080,1350) for im in carousel_frames(i))
  print(len(seen),'Reels and',len(carousels),'carousel layouts OK')
+def validate_plan():
+ msk=timezone(timedelta(hours=3))
+ assert plan_slots(datetime(2026,12,25,21,tzinfo=msk),[])==[('2026-12-26','carousel'),('2026-12-26','reel')]
+ assert plan_slots(datetime(2026,12,26,9,tzinfo=msk),[{'publish_at':'2026-12-26T13:30:00+03:00','type':'carousel'}])==[('2026-12-26','reel')]
+ assert plan_slots(datetime(2026,12,26,21,tzinfo=msk),[{'publish_at':'2026-12-26T20:30:00+03:00','type':'reel'}])==[('2026-12-27','carousel'),('2026-12-27','reel')]
 if '--test' in sys.argv:
  validate()
+ validate_plan()
  sys.exit()
 now=datetime.now(timezone(timedelta(hours=3)))
 preview='--preview' in sys.argv
 if preview:now=datetime(2030,1,7,17,tzinfo=now.tzinfo)
-# Daily feed: Reels Mon/Thu; original carousels on all other days.
+def make_reel(day, records, preview=False):
+ used={r.get('episode') for r in records}
+ index=next((i for i in range(len(episodes)) if i not in used),None)
+ if index is None:raise SystemExit('Editorial catalog exhausted; do not recycle')
+ select(index)
+ name=day+'-studio-'+str(index)
+ video='media/'+name+'.mp4'
+ cover='media/'+name+'.jpg'
+ Path('media').mkdir(exist_ok=True)
+ Path('queue').mkdir(exist_ok=True)
+ frame(47).save(cover,quality=95)
+ import imageio_ffmpeg
+ ff=imageio_ffmpeg.get_ffmpeg_exe()
+ cmd=[ff,'-v','error','-f','rawvideo','-pix_fmt','rgb24','-s','1080x1920','-r','30','-i','-','-i','media/2026-12-23-five-points.mp4','-map','0:v:0','-map','1:a:0?','-c:v','libx264','-preset','veryfast','-crf','18','-pix_fmt','yuv420p','-movflags','+faststart','-c:a','aac','-b:a','128k','-t','9',video]
+ with subprocess.Popen(cmd,stdin=subprocess.PIPE) as p:
+  for n in range(270):p.stdin.write(frame(n).tobytes())
+  p.stdin.close()
+  if p.wait():raise SystemExit('Encoding failed')
+ subprocess.run([ff,'-v','error','-xerror','-i',video,'-map','0:v','-map','0:a?','-f','null','-'],check=True)
+ out=dict(type='reel',video=video,cover=cover,caption=caption,episode=index,publish_at=day+'T20:30:00+03:00')
+ if preview:
+  print('Preview decoded successfully')
+ else:
+  Path('queue/'+name+'.json').write_text(json.dumps(out,ensure_ascii=False,indent=2)+'\n')
+ return out
+
+# Daily feed: two distinct items, carousel 13:30 and Reels 20:30 Moscow.
 if Path('PAUSE').exists():sys.exit()
 folders=['published','queue','held','failed','skipped']
 records=[json.loads(f.read_text()) for folder in folders for f in Path(folder).glob('*.json')]
 if not preview and (list(Path('held').glob('*.json')) or list(Path('failed').glob('*.json'))):
  sys.exit()
-days={r.get('publish_at','')[:10] for r in records} | {r.get('published_at','')[:10] for r in records}
 if preview:
- release=now.date()
-else:
- # Start tomorrow; never release an unscheduled extra item tonight.
- start=datetime(2026,12,26).date()
- candidates=[now.date()] if now.hour<23 else []
- if now.hour>=15:candidates.append(now.date()+timedelta(days=1))
- release=next((d for d in candidates if d>=start and str(d) not in days),None)
- if release is None:sys.exit()
- if list(Path('queue').glob('*.json')):sys.exit()
-day=str(release)
-if release.weekday() not in (0,3):
- used={r.get('carousel_episode') for r in records}
- index=next((i for i in range(len(carousels)) if i not in used),None)
- if index is None:raise SystemExit('Carousel bank exhausted; do not recycle')
- Path('media').mkdir(exist_ok=True)
- Path('queue').mkdir(exist_ok=True)
- name,out=make_carousel(day,index)
- if not preview:Path('queue/'+name+'.json').write_text(json.dumps(out,ensure_ascii=False,indent=2)+'\n')
+ make_reel(str(now.date()),records,True)
  sys.exit()
-used={r.get('episode') for r in records}
-index=next((i for i in range(len(episodes)) if i not in used),None)
-if index is None:raise SystemExit('Editorial catalog exhausted; do not recycle')
-select(index)
-name=day+'-studio-'+str(index)
-video='media/'+name+'.mp4'
-cover='media/'+name+'.jpg'
+slots=plan_slots(now,records)
 Path('media').mkdir(exist_ok=True)
 Path('queue').mkdir(exist_ok=True)
-frame(47).save(cover,quality=95)
-import imageio_ffmpeg
-ff=imageio_ffmpeg.get_ffmpeg_exe()
-cmd=[ff,'-v','error','-f','rawvideo','-pix_fmt','rgb24','-s','1080x1920','-r','30','-i','-','-i','media/2026-12-23-five-points.mp4','-map','0:v:0','-map','1:a:0?','-c:v','libx264','-preset','veryfast','-crf','18','-pix_fmt','yuv420p','-movflags','+faststart','-c:a','aac','-b:a','128k','-t','9',video]
-with subprocess.Popen(cmd,stdin=subprocess.PIPE) as p:
- for n in range(270):p.stdin.write(frame(n).tobytes())
- p.stdin.close()
- if p.wait():raise SystemExit('Encoding failed')
-subprocess.run([ff,'-v','error','-xerror','-i',video,'-map','0:v','-map','0:a?','-f','null','-'],check=True)
-out=dict(type='reel',video=video,cover=cover,caption=caption,episode=index,publish_at=day+'T20:30:00+03:00')
-if preview:
- print('Preview decoded successfully')
- sys.exit()
-Path('queue/'+name+'.json').write_text(json.dumps(out,ensure_ascii=False,indent=2)+'\n')
+for day,kind in slots:
+ if kind=='carousel':
+  used={r.get('carousel_episode') for r in records}
+  index=next((i for i in range(len(carousels)) if i not in used),None)
+  if index is None:raise SystemExit('Carousel bank exhausted; do not recycle')
+  name,out=make_carousel(day,index)
+  Path('queue/'+name+'.json').write_text(json.dumps(out,ensure_ascii=False,indent=2)+'\n')
+ else:
+  out=make_reel(day,records)
+ records.append(out)
